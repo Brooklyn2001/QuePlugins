@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// QueMusic 功能插件示例 · 恶搞广告（整活向，纯属虚构）
-// 一次往四个扩展点塞满「1刀999」：标题栏 VIP 徽章、底栏「手气不错」、侧栏传奇卡片、
-// 覆盖层跑马灯横幅 + 右下角「今日推荐」弹窗。
-// 广告图读 assets/ad.jpg —— 换成你自己合法获得的图即可（插件自带的是自绘/生成素材）。
-// 演示：Component 同步挂载（标题栏必须同步）、url 异步挂载 + props 透传、私有配置、api.unmount 自卸。
+// QueMusic пример функционального плагина · пародийная реклама (шутка, всё вымышлено)
+// Забивает все четыре точки расширения: VIP-значок в заголовке, «Удача сегодня» в нижней панели,
+// легендарную карточку в боковой панели, бегущую строку в оверлее + всплывающее окно «Сегодняшняя
+// рекомендация».
+// Картинка рекламы читается из assets/ad.jpg — замените на свою легальную (в плагине нарисованные/
+// сгенерированные материалы).
+// Демонстрирует: синхронное крепление Component (в заголовке обязательно), асинхронное крепление по
+// url + проброс props, приватные настройки, саморазгрузку через api.unmount.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -15,17 +18,17 @@ QtObject {
 
     property QtObject api
 
-    property var banner: null            // 覆盖层跑马灯（api.mount 返回的是异步 Loader）
-    property var popup: null             // 右下角「今日推荐」弹窗
+    property var banner: null            // бегущая строка в оверлее (api.mount возвращает асинхронный Loader)
+    property var popup: null             // всплывающее окно «Сегодняшняя рекомендация»
 
     function activate(): void {
-        // 标题栏整块是窗口拖拽区，必须在初始化时挂好，宿主随后统一标记「可命中」
+        // Весь заголовок — зона перетаскивания окна: вешаем при инициализации, затем хост помечает «кликабельным»
         api.mount("titlebar", vipBadge);
         api.mount("player", luckyButton);
         api.mount("sidebar.bottom", sideCard);
 
         banner = api.mount("window.overlay", api.pluginUrl + "banner.qml", { api: api });
-        // 学真广告：进应用先缓一下，再「啪」地弹出来
+        // как у настоящей рекламы: сперва пауза, потом «бац» — и выскочило
         popupTimer.start();
     }
 
@@ -35,7 +38,7 @@ QtObject {
         popup = api.mount("window.overlay", api.pluginUrl + "popup.qml", { api: api });
     }
 
-    // 弹窗关掉后再点 VIP 徽章可以再叫出来一次，方便反复看
+    // После закрытия окна клик по VIP-значку вызовет его снова — удобно смотреть повторно
     function reopenPopup(): void {
         if (popup) {
             api.unmount(popup);
@@ -49,7 +52,7 @@ QtObject {
         onTriggered: plugin.showPopup()
     }
 
-    // ---------- 标题栏：会呼吸的 VIP 徽章 ----------
+    // ---------- заголовок: дышащий VIP-значок ----------
     property Component vipBadge: Component {
         Item {
             width: 46
@@ -87,7 +90,7 @@ QtObject {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        plugin.api.toast("至尊 VIP 特权已激活：今日推荐再看一次", 1);
+                        plugin.api.toast("VIP-привилегия активирована: пересмотреть «Сегодняшнюю рекомендацию»", 1);
                         plugin.reopenPopup();
                     }
                 }
@@ -95,7 +98,7 @@ QtObject {
         }
     }
 
-    // ---------- 底栏：手气不错 ----------
+    // ---------- нижняя панель: удача сегодня ----------
     property Component luckyButton: Component {
         SButton {
             width: 40
@@ -106,12 +109,12 @@ QtObject {
             buttonColor: "transparent"
             hoverColor: Style.themes.hoverColor
             shadowEnabled: false
-            tipText: "手气不错 · 点击就送"
-            onClicked: plugin.api.toast("恭喜抽中屠龙宝刀 ×1（并不存在）", 1)
+            tipText: "Удача сегодня · жми и получи"
+            onClicked: plugin.api.toast("Поздравляем, вы вытянули Меч-драконоборец ×1 (его не существует)", 1)
         }
     }
 
-    // ---------- 侧栏：传奇广告卡片 ----------
+    // ---------- боковая панель: легендарная карточка ----------
     property Component sideCard: Component {
         Rectangle {
             id: card
@@ -126,7 +129,7 @@ QtObject {
                 GradientStop { position: 1.0; color: "#4d0000" }
             }
 
-            // 顶部广告图（缺图就退回自绘的红底斜纹）
+            // рекламная картинка сверху (нет картинки — самописный красный диагональный фон)
             Image {
                 id: cardImage
                 width: parent.width
@@ -162,12 +165,12 @@ QtObject {
                 }
             }
 
-            // 压在图上的大字（三层偏移做出廉价立体感）
+            // крупный текст поверх картинки (три смещённых слоя дают дешёвый объём)
             Text {
                 x: -1
                 y: 13
                 width: parent.width
-                text: "高爆率传奇"
+                text: "Легенда с высоким дропом"
                 horizontalAlignment: Text.AlignHCenter
                 color: "#000000"
                 font.pixelSize: 24
@@ -178,7 +181,7 @@ QtObject {
                 x: 2
                 y: 15
                 width: parent.width
-                text: "高爆率传奇"
+                text: "Легенда с высоким дропом"
                 horizontalAlignment: Text.AlignHCenter
                 color: "#ff8a00"
                 font.pixelSize: 24
@@ -188,7 +191,7 @@ QtObject {
             Text {
                 y: 14
                 width: parent.width
-                text: "高爆率传奇"
+                text: "Легенда с высоким дропом"
                 horizontalAlignment: Text.AlignHCenter
                 color: "#ffe066"
                 font.pixelSize: 24
@@ -209,14 +212,14 @@ QtObject {
 
                 Text {
                     width: parent.width
-                    text: "1刀999 · 上线送满V"
+                    text: "1 удар = 999 · вход дарит полный VIP"
                     color: "#fff3b0"
                     font.pixelSize: 12
                     elide: Text.ElideRight
                 }
                 Text {
                     width: parent.width
-                    text: "装备全靠打 · 元宝爆满地"
+                    text: "Всё добывается с фермы · инготы сыплются как из ведра"
                     color: "#ffd6a0"
                     font.pixelSize: 11
                     elide: Text.ElideRight
@@ -234,7 +237,7 @@ QtObject {
                     }
                     Text {
                         anchors.centerIn: parent
-                        text: "立即试玩"
+                        text: "Играть сейчас"
                         color: "#7a2b00"
                         font.pixelSize: 14
                         font.bold: true
@@ -242,12 +245,12 @@ QtObject {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: plugin.api.toast("正在为您打开传奇官网…… 没有官网，只有这个提示", 0)
+                        onClicked: plugin.api.toast("Открываем официальный сайт легенды… сайта нет, только это сообщение", 0)
                     }
                 }
             }
 
-            // 左上角「限时」斜标
+            // наклонная метка «Ограничено» в левом верхнем углу
             Rectangle {
                 x: -22
                 y: 14
@@ -257,7 +260,7 @@ QtObject {
                 color: "#ff2d2d"
                 Text {
                     anchors.centerIn: parent
-                    text: "限时"
+                    text: "Ограничено"
                     color: "#ffffff"
                     font.pixelSize: 12
                     font.bold: true

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// 悬浮卡本体：由 now-playing.qml 用 api.mount(url) 异步加载，parent 就是那个 Loader，
-// 所以「关闭」只要 api.unmount(parent) 就能把自己摘掉。
-// 位置存在插件私有配置里（api.settings），下次启动还在原处。
+// Сама плавающая карточка: загружается now-playing.qml через api.mount(url) асинхронно,
+// parent — тот самый Loader, поэтому «Закрыть» может снять себя одним api.unmount(parent).
+// Позиция хранится в приватных настройках плагина (api.settings) — при следующем запуске она на том же месте.
 import QtQuick
 import QueMusic 1.0
 
 Rectangle {
     id: card
 
-    property QtObject api                // 入口插件透传进来的宿主接口
+    property QtObject api                // интерфейс хоста, проброшенный из входного плагина
 
     readonly property int gap: 24
     readonly property bool playing: Playback.player.playing
@@ -29,7 +29,7 @@ Rectangle {
             x = sx;
             y = sy;
         } else {
-            // 上层挂出来的是个尺寸为 0 的 Loader，定位要按主窗口算
+            // Верхний слой вешает Loader нулевого размера, позицию считаем по главному окну
             const w = api.window ? api.window.width : width + gap * 2;
             const h = api.window ? api.window.height : height + gap * 2;
             x = w - width - gap;
@@ -37,7 +37,7 @@ Rectangle {
         }
     }
 
-    // 拖动整张卡片，松手时记住位置
+    // Перетаскивание всей карточки, позицию запоминаем в момент отпускания
     DragHandler {
         target: card
         onActiveChanged: {
@@ -90,7 +90,8 @@ Rectangle {
         }
     }
 
-    // 播放控制：直接调 Playback 的公开接口，图标跟着播放状态走
+    // Управление воспроизведением: напрямую через публичные интерфейсы Playback,
+    // иконка следует за состоянием воспроизведения
     Row {
         anchors.right: parent.right
         anchors.rightMargin: 10
@@ -132,7 +133,7 @@ Rectangle {
         }
     }
 
-    // 关闭：卸掉承载自己的那个 Loader（也就是 parent）
+    // Закрыть: снять несущий себя Loader (то есть parent)
     SButton {
         x: parent.width - width + 6
         y: -6
@@ -145,7 +146,7 @@ Rectangle {
         borderWidth: 1
         borderColor: Style.themes.sideColor
         iconColor: Style.themes.textColor
-        tipText: "关闭悬浮卡"
+        tipText: "Закрыть карточку"
         onClicked: card.api.unmount(card.parent)
     }
 }

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// QueMusic 歌词界面插件 · 基础示例
-// 布局：左侧封面 + 歌曲名 / 歌手名，右侧歌词列表（ListView，当前行居中、放大并逐字高亮）。
-// 只 import QtQuick —— 把宿主注入的属性写成同名属性即可，不依赖宿主内部实现。
+// QueMusic плагин экрана лирики · базовый пример
+// Раскладка: слева обложка + название / исполнитель, справа список лирики (ListView, текущая строка
+// по центру, увеличена, с построчной подсветкой).
+// Только import QtQuick — пишите внедряемые хостом свойства с теми же именами, не опираясь
+// на внутреннюю реализацию хоста.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -11,12 +13,12 @@ import QtQuick.Effects
 Item {
     id: root
 
-    // ---------- 宿主注入（只写自己用得上的）----------
-    property real position: 0            // 播放进度 ms
+    // ---------- внедряется хостом (объявляйте только нужное) ----------
+    property real position: 0            // прогресс воспроизведения, мс
     property var lyricsModel: []         // { time, text, info, isOther }
-    property var translateModel: []      // { time, text }，与歌词同下标
-    property int currentIndex: 0         // 当前行下标（宿主持有）
-    property int lyricMove: 0            // 用户的位置校准 ms
+    property var translateModel: []      // { time, text }, тот же индекс, что у лирики
+    property int currentIndex: 0         // индекс текущей строки (хранит хост)
+    property int lyricMove: 0            // калибровка позиции пользователем, мс
     property bool openTranslate: true
     property string title: ""
     property string artist: ""
@@ -24,15 +26,15 @@ Item {
     property color mainColor: "#00ee66"
     property color secondColor: "#00b1ee"
     property color thirdColor: "#9d4edd"
-    property int lyricSize: 10           // 「标准歌词大小」0..20
+    property int lyricSize: 10           // «стандартный размер лирики» 0..20
 
-    // ---------- 派生 ----------
+    // ---------- производные ----------
     readonly property real margin: Math.max(28, width * 0.045)
     readonly property real coverSize: Math.min(width * 0.24, height * 0.44)
     readonly property int fontSize: 16 + lyricSize
     readonly property real lyricTime: position + lyricMove
 
-    // ---------- 背景：主色渐变 + 压暗，保证歌词可读 ----------
+    // ---------- фон: градиент основного цвета + затемнение для читаемости лирики ----------
     Rectangle {
         anchors.fill: parent
         gradient: Gradient {
@@ -46,7 +48,7 @@ Item {
         color: "#77000000"
     }
 
-    // ---------- 左：封面 + 歌曲名 / 歌手名 ----------
+    // ---------- слева: обложка + название / исполнитель ----------
     Column {
         id: leftPane
         x: root.margin
@@ -60,7 +62,7 @@ Item {
             width: root.coverSize
             height: root.coverSize
 
-            // 圆角封面：Image 当源，MultiEffect 用圆角矩形做遮罩
+            // Скошенная обложка: Image как источник, MultiEffect с маской-прямоугольником
             Image {
                 id: coverSource
                 anchors.fill: parent
@@ -113,7 +115,7 @@ Item {
         }
     }
 
-    // ---------- 右：歌词列表 ----------
+    // ---------- справа: список лирики ----------
     ListView {
         id: lyricView
         x: leftPane.x + leftPane.width + root.margin
@@ -146,7 +148,8 @@ Item {
             Text {
                 id: lineText
                 width: parent.width
-                // 只有当前行用富文本做逐字高亮：其余行保持纯文本，开销可控
+                // Только текущая строка строится rich text для подсветки: остальные — чистый текст,
+                // чтобы держать накладные расходы в узде
                 textFormat: line.isCurrent ? Text.RichText : Text.PlainText
                 text: line.isCurrent ? root.lineHtml(line.modelData, root.lyricTime)
                                      : (line.modelData.text || "")
@@ -173,7 +176,7 @@ Item {
         }
     }
 
-    // 没有歌词（纯音乐 / 还没拿到）时给一句提示
+    // Нет лирики (инструментал / ещё не подгрузилась) — подсказка
     Text {
         x: lyricView.x
         y: root.height * 0.45
@@ -186,8 +189,8 @@ Item {
         font.pixelSize: root.fontSize
     }
 
-    // ---------- 逐字高亮（只处理当前行）----------
-    // info 里每个词带自己的时间；已唱的部分用主题色，未唱用灰色
+    // ---------- построчная подсветка (только текущая строка) ----------
+    // У каждого слова в info свой тайминг; уже спетое — цветом темы, неспетое — серым
     function lineHtml(line: var, pos: real): string {
         if (!line)
             return "";

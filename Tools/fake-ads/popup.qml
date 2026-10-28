@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// 右下角「今日推荐」弹窗。广告图读 assets/ad.jpg —— 换成你自己合法获得的图就能直接用，
-// 图缺了/读不到就退回纯自绘的金红广告底（文字、光效、按钮都是本地绘制的，不会真的跳转）。
+// Всплывающее окно «Сегодняшняя рекомендация» в правом нижнем углу. Картинка читается из assets/ad.jpg —
+// замените на свою легальную и сразу заработает; если картинки нет/не читается, включается самописный
+// золото-красный рекламный фон (текст, свет, кнопки рисуются локально и никуда не ведут).
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -31,7 +32,7 @@ Item {
         NumberAnimation { target: slide; property: "y"; from: 90; to: 0; duration: 440; easing.type: Easing.OutBack }
     }
 
-    // ---------- 外框：金边红底 ----------
+    // ---------- рамка: золотая окантовка, красный фон ----------
     Rectangle {
         anchors.fill: parent
         radius: 8
@@ -44,7 +45,7 @@ Item {
         }
     }
 
-    // 背后的放射金光：老广告的招牌
+    // радиальные золотые лучи позади — фирменный приём старой рекламы
     Item {
         id: rays
         anchors.fill: parent
@@ -74,7 +75,7 @@ Item {
         }
     }
 
-    // ---------- 顶栏 ----------
+    // ---------- верхняя строка ----------
     Rectangle {
         id: titleBar
         anchors.top: parent.top
@@ -88,7 +89,7 @@ Item {
         }
         Text {
             anchors.centerIn: parent
-            text: "今日推荐"
+            text: "Сегодняшняя рекомендация"
             color: "#7a2b00"
             font.pixelSize: 20
             font.bold: true
@@ -96,7 +97,7 @@ Item {
         Text {
             x: 10
             anchors.verticalCenter: parent.verticalCenter
-            text: "广告"
+            text: "Реклама"
             color: "#997a2b00"
             font.pixelSize: 11
         }
@@ -112,12 +113,12 @@ Item {
             hoverColor: "#ccffffff"
             iconColor: "#7a2b00"
             shadowEnabled: false
-            tipText: "关闭"
+            tipText: "Закрыть"
             onClicked: popup.api.unmount(popup.parent)
         }
     }
 
-    // ---------- 广告图 ----------
+    // ---------- рекламная картинка ----------
     Item {
         id: heroBox
         anchors.top: titleBar.bottom
@@ -134,12 +135,12 @@ Item {
             sourceSize: Qt.size(720, 720)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            // 图缺失时整块退回自绘底，不显示空白
+            // при отсутствии картинки весь блок переходит на самописный фон, без пустоты
             visible: status === Image.Ready
             onStatusChanged: if (status === Image.Error) heroImage.source = ""
         }
 
-        // 自绘底：图挂了也要有广告样
+        // самописный фон: даже если картинки нет, реклама должна выглядеть рекламой
         Rectangle {
             anchors.fill: parent
             visible: !heroImage.visible
@@ -161,10 +162,10 @@ Item {
             }
         }
 
-        // 压在图上的主标语：三层描边做出廉价立体感
+        // главный слоган поверх картинки: три слоя с обводкой дают дешёвый объём
         Text {
             anchors.centerIn: parent
-            text: "1刀999"
+            text: "1 удар = 999"
             color: "#000000"
             font.pixelSize: 42
             font.bold: true
@@ -174,7 +175,7 @@ Item {
         }
         Text {
             anchors.centerIn: parent
-            text: "1刀999"
+            text: "1 удар = 999"
             color: "#ff8a00"
             font.pixelSize: 42
             font.bold: true
@@ -184,7 +185,7 @@ Item {
         }
         Text {
             anchors.centerIn: parent
-            text: "1刀999"
+            text: "1 удар = 999"
             color: "#ffe066"
             font.pixelSize: 42
             font.bold: true
@@ -193,7 +194,7 @@ Item {
             styleColor: "#6b0000"
         }
 
-        // 角标：免费 + 火爆
+        // значки: бесплатно + хит
         Rectangle {
             anchors.right: parent.right
             anchors.top: parent.top
@@ -202,7 +203,7 @@ Item {
             color: "#ff2d2d"
             Text {
                 anchors.centerIn: parent
-                text: "免费"
+                text: "Бесплатно"
                 color: "#ffffff"
                 font.pixelSize: 12
                 font.bold: true
@@ -216,7 +217,7 @@ Item {
             color: "#ff2d2d"
             Text {
                 anchors.centerIn: parent
-                text: "火爆"
+                text: "Хит"
                 color: "#ffffff"
                 font.pixelSize: 12
                 font.bold: true
@@ -224,7 +225,7 @@ Item {
         }
     }
 
-    // ---------- 文案 ----------
+    // ---------- текст ----------
     Column {
         id: copy
         anchors.top: heroBox.bottom
@@ -235,7 +236,7 @@ Item {
 
         Text {
             width: parent.width
-            text: "高爆率传奇 · 上线送满V"
+            text: "Легенда с высоким дропом · вход дарит полный VIP"
             color: "#ffe066"
             font.pixelSize: 21
             font.bold: true
@@ -246,7 +247,7 @@ Item {
         }
         Text {
             width: parent.width
-            text: "今日新服开启 · 进服就是大哥 · 装备全靠打"
+            text: "Сегодня открытие нового сервера · зашёл — ты главный · всё добывается с фермы"
             color: "#ffd6a0"
             font.pixelSize: 12
             horizontalAlignment: Text.AlignHCenter
@@ -254,7 +255,7 @@ Item {
         }
         Text {
             width: parent.width
-            text: "已有 99999 人在玩 · 仅剩 3 个名额"
+            text: "Играют уже 99999 человек · осталось 3 места"
             color: "#ffb0b0"
             font.pixelSize: 11
             horizontalAlignment: Text.AlignHCenter
@@ -267,7 +268,7 @@ Item {
         }
     }
 
-    // ---------- 立即领取 ----------
+    // ---------- получить сейчас ----------
     Rectangle {
         id: claimButton
         anchors.top: copy.bottom
@@ -285,7 +286,7 @@ Item {
             GradientStop { position: 1.0; color: "#ff8a00" }
         }
 
-        // 循环扫过的白光，让按钮看着"很值钱"
+        // пробегающий белый блик, чтобы кнопка «выглядела дорого»
         Rectangle {
             width: 26
             height: claimButton.height * 2
@@ -302,7 +303,7 @@ Item {
 
         Text {
             anchors.centerIn: parent
-            text: "立即领取"
+            text: "Получить сейчас"
             color: "#7a2b00"
             font.pixelSize: 19
             font.bold: true
@@ -317,18 +318,18 @@ Item {
         MouseArea {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
-            onClicked: popup.api.toast("领取成功：至尊大礼包 ×1（内含 0 件装备）", 1)
+            onClicked: popup.api.toast("Получено: королевский набор ×1 (внутри 0 предметов)", 1)
         }
     }
 
-    // ---------- 残忍离开（头 1.5 秒点不动）----------
+    // ---------- жестокий уход (первые 1.5 секунды не нажимается) ----------
     Text {
         id: leaveText
         anchors.top: claimButton.bottom
         anchors.topMargin: 10
         anchors.horizontalCenter: parent.horizontalCenter
         property bool armed: false
-        text: armed ? "残忍离开" : "残忍离开（1.5 秒后才能点）"
+        text: armed ? "Жестокий уход" : "Жестокий уход (доступно через 1.5 с)"
         color: armed ? "#ffd6a0" : "#88ffffff"
         font.pixelSize: 11
         opacity: armed ? 0.9 : 0.5
@@ -350,12 +351,12 @@ Item {
         }
     }
 
-    // ---------- 免责声明 ----------
+    // ---------- дисклеймер ----------
     Text {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 8
         anchors.horizontalCenter: parent.horizontalCenter
-        text: "本广告由「恶搞广告」插件提供 · 纯属虚构"
+        text: "Реклама от плагина «Пародийная реклама» · всё вымышлено"
         color: "#66ffffff"
         font.pixelSize: 10
     }

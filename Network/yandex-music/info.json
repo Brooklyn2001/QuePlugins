@@ -1,0 +1,10 @@
+{
+  "apiVersion": 1,
+  "type": "network",
+  "id": "yandex-music",
+  "name": "Яндекс Музыка",
+  "author": "QueMusic",
+  "version": "1.0.0",
+  "description": "Нативный C++ источник музыки: поиск, воспроизведение, текст песни и авторизация по OAuth-токену. Собирается в DLL и кладётся в plugins/network/ рядом с QueMusic.",
+  "sourceIndex": 3
+}

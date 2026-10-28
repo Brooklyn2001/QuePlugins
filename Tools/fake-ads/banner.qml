@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// 底部跑马灯广告条：贴在底栏上方，文案从右往左无限滚。
-// 演示：overlay 里用 api.window 的尺寸定位（api.mount 建出来的 Loader 自身是 0 尺寸）。
+// Нижняя строка-бегущая реклама: крепится над нижней панелью, текст бесконечно катится справа налево.
+// Демонстрирует: позиционирование по размерам api.window в оверлее (Loader, созданный api.mount, сам нулевого размера).
 import QtQuick
 import QueMusic 1.0
 
@@ -12,10 +12,10 @@ Item {
 
     readonly property real winW: api && api.window ? api.window.width : 1280
     readonly property real winH: api && api.window ? api.window.height : 800
-    readonly property string adText: "1刀999 · 超高爆率 · 点击就送屠龙宝刀 · 上线送满V · 元宝爆满地 · 装备全靠打 · 今日推荐高爆传奇 · 进服就是大哥 · "
+    readonly property string adText: "1 удар = 999 · высокий дроп · жми и получи Меч-драконоборец · вход дарит полный VIP · инготы сыплются из ведра · всё добывается с фермы · легенда дня с высоким дропом · зашёл — и ты уже главный · "
 
     x: 0
-    y: winH - 158                      // 抬到底栏上方，免得压住宿主的播放控件
+    y: winH - 158                      // поднята над нижней панелью, чтобы не перекрывать элементы управления
     width: winW
     height: 34
 
@@ -30,7 +30,7 @@ Item {
         }
     }
 
-    // 跑马灯：两份文案首尾相接，滚过一份宽度就重置，视觉上无缝
+    // бегущая строка: два экземпляра текста стыкуются, доезжая до конца — сбрасываем, визуально бесшовно
     Item {
         id: viewport
         anchors.fill: parent
@@ -38,7 +38,7 @@ Item {
         anchors.rightMargin: 108
         clip: true
 
-        property real offset          // 由下面的 NumberAnimation 驱动
+        property real offset          // движение задаётся NumberAnimation ниже
 
         Text {
             id: ticker
@@ -60,7 +60,7 @@ Item {
         }
     }
 
-    // 右侧：VIP 角标 + 关闭
+    // справа: VIP-значок + закрыть
     Row {
         anchors.right: parent.right
         anchors.rightMargin: 8
@@ -99,7 +99,7 @@ Item {
             hoverColor: "#99ffffff"
             iconColor: "#ffe066"
             shadowEnabled: false
-            tipText: "关掉这条广告"
+            tipText: "Убрать эту рекламу"
             onClicked: banner.api.unmount(banner.parent)
         }
     }

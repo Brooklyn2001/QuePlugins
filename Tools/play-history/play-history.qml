@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// QueMusic 功能插件示例 · 侧栏「最近播放」
-// 演示：把界面挂到 sidebar.bottom（Column，自动参与排版，别写 anchors）；
-//      绑定宿主公开单例 Playback 的数据；点击时调用 Playback 的接口切歌。
+// QueMusic пример функционального плагина · «Недавно прослушанное» в боковой панели
+// Демонстрирует: крепление интерфейса в sidebar.bottom (Column, участвует в раскладке — не пишите anchors);
+// привязку к данным публичного синглтона Playback; клик переключает трек через интерфейс Playback.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -11,7 +11,7 @@ import QueMusic 1.0
 QtObject {
     id: plugin
 
-    property QtObject api                    // 宿主注入（早于 Component.onCompleted）
+    property QtObject api                    // внедряется хостом (раньше Component.onCompleted)
 
     property Component recentBox: Component {
         Column {
@@ -23,13 +23,13 @@ QtObject {
                 width: box.width
                 topPadding: 6
                 bottomPadding: 2
-                text: "最近播放"
+                text: "Недавно прослушанное"
                 color: Style.themes.textColor
                 font.pixelSize: Style.settings.textTip
                 font.bold: true
             }
 
-            // 只做最近 5 条：model 传数字时 delegate 里用 index，配合 get() 取行
+            // Только последние 5: когда model передаётся числом, в delegate берём index и достаём строку через get()
             Repeater {
                 model: Math.min(5, Playback.history.count)
 
@@ -64,7 +64,7 @@ QtObject {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        // 队列条目：{ name, path, songer, source }
+                        // элемент очереди: { name, path, songer, source }
                         onClicked: Playback.playItem({ name: row.entry.title || "",
                                                        path: row.entry.path,
                                                        songer: row.entry.artist || "",
