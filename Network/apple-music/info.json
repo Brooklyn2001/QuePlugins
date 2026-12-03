@@ -1,0 +1,10 @@
+{
+  "apiVersion": 1,
+  "type": "network",
+  "id": "apple-music",
+  "name": "Apple Music",
+  "author": "QueMusic",
+  "version": "1.0.0",
+  "description": "Нативный C++ источник музыки: каталог Apple Music через публичный iTunes API (поиск, альбомы, чарты, исполнители) — работает без входа; тексты через LRCLIB. Воспроизведение — только превью (~30–90 с). Личные плейлисты: вставьте developerToken|Media-User-Token из DevTools music.apple.com.",
+  "sourceIndex": 5
+}

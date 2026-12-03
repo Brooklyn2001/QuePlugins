@@ -1,0 +1,10 @@
+{
+  "apiVersion": 1,
+  "type": "network",
+  "id": "spotify",
+  "name": "Spotify",
+  "author": "QueMusic",
+  "version": "1.0.0",
+  "description": "Нативный C++ источник музыки: каталог Spotify (поиск, плейлисты, альбомы, чарты, исполнители), тексты через LRCLIB, лайки. Воспроизведение — только 30-секундные превью (preview_url). Вход без Premium: access-token (BQ...) из DevTools веб-плеера open.spotify.com (живёт ~1 час, переживает перезапуск плеера). С Premium: OAuth-приложение на developer.spotify.com (Redirect URI http://127.0.0.1:43821/callback) + Client ID + «Войти» — автообновление токена. API доступен из РФ без VPN.",
+  "sourceIndex": 4
+}
