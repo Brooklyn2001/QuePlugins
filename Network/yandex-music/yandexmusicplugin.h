@@ -2,6 +2,7 @@
 // Yandex Music plugin for QueMusic — нативный источник музыки (sourceIndex 3).
 #pragma once
 
+#include <QNetworkAccessManager>
 #include <QObject>
 #include <QString>
 
@@ -49,7 +50,8 @@ class YandexMusicPlugin : public IMusicSourcePlugin {
   void getPersonalRadar(int page, int pageSize) override;   // ежедневные рекомендации → /feed
   void getMyWave(int page, int pageSize) override;          // «Моя волна» → /rotor/station/user:onyourwave
   void getUserPlaylists(int page, int pageSize) override;   // «Коллекция» → /users/{uid}/playlists/list
-  void getLikedSongs(int page, int pageSize) override;      // «Мне нравится» → /users/{uid}/likes/tracks
+  void getLikedSongs(int page, int pageSize) override;
+  void setLike(const QString& hash, bool like) override;      // «Мне нравится» → /users/{uid}/likes/tracks
 
  private:
   long parseTrackId(const QString& hash) const;
@@ -67,6 +69,8 @@ class YandexMusicPlugin : public IMusicSourcePlugin {
   static bool parsePlaylistRef(const QString& hash, long& uid, long& kind);
 
   YandexMusicApiClient client_;
+  // Отдельный NAM для LRCLIB-фолбэка текстов (клиент Яндекса не отдаёт свой).
+  QNetworkAccessManager* m_nam = nullptr;
   QString m_token;
   long m_uid = 0;
   bool m_validating = false;

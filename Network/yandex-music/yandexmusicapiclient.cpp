@@ -18,9 +18,12 @@
 
 #include <QCryptographicHash>
 #include <QDateTime>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QMessageAuthenticationCode>
 #include <QNetworkRequest>
 #include <QSet>
+#include <QStringList>
 #include <QUrlQuery>
 #include <QXmlStreamReader>
 
@@ -315,6 +318,60 @@ void YandexMusicApiClient::GetLikedTracks(int limit, int offset, Callback cb) {
       });
 }
 
+void YandexMusicApiClient::AddLikedTrack(long trackId, Callback cb) {
+  SetLikedTrack(trackId, true, cb);
+}
+
+void YandexMusicApiClient::RemoveLikedTrack(long trackId, Callback cb) {
+  SetLikedTrack(trackId, false, cb);
+}
+
+void YandexMusicApiClient::SetLikedTrack(long trackId, bool like, Callback cb) {
+  if (uid_ <= 0) {
+    cb(false, QJsonDocument(), QStringLiteral("нет uid (не авторизован)"));
+    return;
+  }
+  // API лайков ожидает JSON {"track-ids":[id,...]} (form-urlencoded -> HTTP 400).
+  // Сервер/в пункте add|remove ждёт JSON {"trackId": <id>};
+  // неверное имя поля (track-ids) даёт 400 "Parameter value is not set".
+  const QJsonObject obj{{QStringLiteral("trackId"), QJsonValue(static_cast<double>(trackId))}};
+  const QByteArray body = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+
+  QUrl url(QString("%1/users/%2/likes/tracks/%3")
+               .arg(kApiBase)
+               .arg(uid_)
+               .arg(like ? "add" : "remove"));
+  QNetworkRequest req{ url };
+  req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+  req.setRawHeader("User-Agent",
+                   "Yandex-Music-API");
+  req.setRawHeader("X-Yandex-Music-Client",
+                   "YandexMusicDesktopAppWindows/5.95.0");
+  req.setRawHeader("Origin", "https://music.yandex.ru");
+  req.setRawHeader("Referer", "https://music.yandex.ru/");
+  if (!token_.isEmpty())
+    req.setRawHeader("Authorization", ("OAuth " + token_).toUtf8());
+
+  QNetworkReply* reply = network_->post(req, body);
+  connect(reply, &QNetworkReply::finished, this,
+          [this, reply, cb]() {
+            reply->deleteLater();
+            const int statusCode =
+                reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const QByteArray data = reply->readAll();
+            if (reply->error() != QNetworkReply::NoError || statusCode >= 400) {
+              qWarning() << "[yandex] /likes HTTP" << statusCode
+                         << "тело:" << QString::fromUtf8(data).left(200);
+              cb(false, QJsonDocument(),
+                 QString("HTTP %1: %2")
+                     .arg(statusCode)
+                     .arg(QString::fromUtf8(data).trimmed()));
+              return;
+            }
+            cb(true, QJsonDocument::fromJson(data), QString());
+          });
+}
+
 void YandexMusicApiClient::GetTracksByIds(const QList<long>& ids, Callback cb) {
   if (ids.isEmpty()) {
     cb(true, QJsonDocument(QJsonObject{{"items", QJsonArray()}}), QString());
@@ -605,25 +662,51 @@ void YandexMusicApiClient::GetTrackSupplement(long trackId, Callback cb) {
       [this, cb](bool ok, const QJsonDocument& doc, const QString& err) {
         QJsonDocument out;
         if (ok) {
-          // result содержит массив "lyrics": [{"time":<сек>, "text": "...",
-          // "type": "general", "translit": true, ...}, ...]
-          out = QJsonDocument(QJsonObject{
-              {"lyrics", doc.object().value("lyrics").toArray()}});
+          // С 2026 result.lyrics — объект {id, lyrics, fullLyrics, hasRights,
+          // textLanguage, showTranslation}: fullLyrics — полный текст без
+          // таймкодов, lyrics — короткий отрывок. Текста нет → 200 без поля
+          // lyrics. Старый формат (массив {time, text}) собираем как plain.
+          const QJsonValue lyricsVal = doc.object().value(QStringLiteral("lyrics"));
+          QString text;
+          if (lyricsVal.isObject()) {
+            const QJsonObject o = lyricsVal.toObject();
+            const QString full = o.value(QStringLiteral("fullLyrics")).toString();
+            const QString excerpt = o.value(QStringLiteral("lyrics")).toString();
+            // [diag] временно qWarning — сразу сбрасывается на диск.
+            qWarning() << "[yandex][diag] supplement: hasRights ="
+                       << o.value(QStringLiteral("hasRights")).toBool(true)
+                       << "fullLyrics символов =" << full.size()
+                       << "отрывок символов =" << excerpt.size();
+            if (o.value(QStringLiteral("hasRights")).toBool(true)) {
+              text = full;
+              if (text.isEmpty())
+                text = excerpt;
+            }
+          } else if (lyricsVal.isArray()) {
+            QStringList lines;
+            const QJsonArray arr = lyricsVal.toArray();
+            for (const QJsonValue& v : arr)
+              lines << v.toObject().value(QStringLiteral("text")).toString();
+            text = lines.join(QLatin1Char('\n'));
+          }
+          out = QJsonDocument(QJsonObject{{QStringLiteral("text"), text}});
         }
         cb(ok, out, err);
       });
 }
 
-// Тексты: современный эндпоинт /tracks/{id}/lyrics устарел через supplement.
-// Требует авторизацию и HMAC-подпись (ключ Android-приложения). Ответ —
-// TrackLyrics { download_url, lyric_id, ... }, сам текст (LRC/TEXT) скачивается
-// отдельным GET по download_url.
+// Тексты: /tracks/{id}/lyrics — синхронные тексты (LyricFind). Требует OAuth и
+// HMAC-подпись; 404 «No lyrics found» = у аккаунта нет прав на текст, а не сбой
+// подписи. Ответ — TrackLyrics { download_url, lyric_id, ... }, сам текст
+// (LRC/TEXT) скачивается отдельным GET по download_url.
 void YandexMusicApiClient::GetTrackLyrics(long trackId, bool timed, Callback cb) {
   const auto now = QDateTime::currentSecsSinceEpoch();
-  // algorithm: base64(hmac_sha256(desktop_key, "<trackId><timestamp>")).
-  // Ключ Desktop-приложения: Android-ключ ("p93jhgh689SBReK6ghtw62") сервер
-  // отклоняет ("Invalid Sign"), поэтому берём десктопный и шлём его в
-  // заголовок X-Yandex-Music-Client, как рабочий desktop-клиент.
+  // Подпись проверена на живом API (10/2026, реверс QiYaa#51):
+  // base64(hmac_sha256(desktop_key, "<trackId><timestamp>")), секунды, С padding
+  // (в отличие от get-file-info последний '=' не отрезается). Заголовок
+  // X-Yandex-Music-Client: YandexMusicDesktopAppWindows/5.95.0 обязателен —
+  // сервер выбирает ключ проверки по нему. Android-ключ больше не принимается
+  // (403 Invalid Sign с любым заголовком), эталонная Python-библиотека отстала.
   QMessageAuthenticationCode mac(QCryptographicHash::Sha256,
                                  QByteArrayLiteral("kzqU4XhfCaY6B6JTHODeq5"));
   const QByteArray message = QByteArray::number(trackId) + QByteArray::number(now);

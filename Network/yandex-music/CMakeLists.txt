@@ -33,6 +33,7 @@ add_library(YandexMusicPlugin MODULE
 )
 target_include_directories(YandexMusicPlugin PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../common"
     "${QUEMUSIC_SOURCE_DIR}/cpp"
 )
 target_link_libraries(YandexMusicPlugin PRIVATE Qt6::Core Qt6::Network)

@@ -2,6 +2,8 @@
 // Yandex Music plugin for QueMusic — нативный источник музыки (sourceIndex 3).
 #include "yandexmusicplugin.h"
 
+#include "LyricsFallback.h"
+
 #include <QDebug>
 #include <QFileInfo>
 #include <QHash>
@@ -39,7 +41,7 @@ QVariantMap trackToJson(const YmTrack& t) {
 }  // namespace
 
 YandexMusicPlugin::YandexMusicPlugin(QObject* parent)
-    : IMusicSourcePlugin(parent) {} 
+    : IMusicSourcePlugin(parent), m_nam(new QNetworkAccessManager(this)) {} 
 
 QString YandexMusicPlugin::authState() const {
   if (hasAuth())
@@ -623,6 +625,39 @@ void YandexMusicPlugin::getLikedSongs(int page, int pageSize) {
   });
 }
 
+// Онлайн-лайк/дизлайк трека: POST /users/{uid}/likes/tracks/add|remove.
+// hash — trackId источника. Результат зеркалится в resultReady("setLike").
+void YandexMusicPlugin::setLike(const QString& hash, bool like) {
+  const long trackId = parseTrackId(hash);
+  const int source = sourceIndex();
+  if (trackId <= 0 || client_.uid() <= 0) {
+    qWarning() << "[yandex] лайк: нет trackId или uid" << hash;
+    emit resultReady(QStringLiteral("setLike"),
+                     QVariantMap{{QStringLiteral("error"), 1},
+                                 {QStringLiteral("id"), hash},
+                                 {QStringLiteral("like"), like}},
+                     source);
+    return;
+  }
+  auto done = [this, source, hash, trackId, like](bool ok, const QString& err) {
+    qInfo() << "[yandex] лайк" << trackId << (like ? "вкл" : "выкл")
+            << (ok ? "ok" : QString("ошибка: %1").arg(err));
+    emit resultReady(QStringLiteral("setLike"),
+                     QVariantMap{{QStringLiteral("ok"), ok ? 1 : 0},
+                                 {QStringLiteral("error"), ok ? 0 : 1},
+                                 {QStringLiteral("id"), hash},
+                                 {QStringLiteral("like"), like}},
+                     source);
+  };
+  auto cb = [done](bool ok, const QJsonDocument&, const QString& err) {
+    done(ok, err);
+  };
+  if (like)
+    client_.AddLikedTrack(trackId, cb);
+  else
+    client_.RemoveLikedTrack(trackId, cb);
+}
+
 void YandexMusicPlugin::getMusicInfo(const QString& hash, int type) {
   const long trackId = parseTrackId(hash);
   if (trackId <= 0) {
@@ -717,7 +752,6 @@ void YandexMusicPlugin::getMusicInfo(const QString& hash, int type) {
 }
 
 void YandexMusicPlugin::getLyricInfo(const QString& hash, int duration) {
-  Q_UNUSED(duration);
   const long trackId = parseTrackId(hash);
   const int source = sourceIndex();
   if (trackId <= 0) {
@@ -727,14 +761,23 @@ void YandexMusicPlugin::getLyricInfo(const QString& hash, int duration) {
                      source);
     return;
   }
-  // Современный эндпоинт /tracks/{id}/lyrics. Сначала просим LRC (с таймингами)
-  // для синхронизации; если API отклонит LRC (403/404) — фолбэк на TEXT (простой
-  // текст без таймкодов), чтобы хоть показать слова. Две независимые лямбды,
-  // каждая захватывает данные по значению — вторая вызывается из асинхронного
-  // колбэка первой (после возврата из getLyricInfo), поэтому локальную
-  // std::function/references по ссылке захватывать нельзя (крэш на висячей ссылке).
-  const auto emitDone = [this, hash, source](const QVariantList& lines) {
-    qInfo() << "[yandex] текст: строк =" << lines.size();
+  // Цепочка источников текста (приоритет — синхронные тексты):
+  //   1) /lyrics LRC — синхронный текст Яндекса (LyricFind; 404 = нет прав);
+  //   2) /lyrics TEXT — простой текст того же эндпоинта;
+  //   3) LRCLIB — синхронный по «исполнитель + название»;
+  //   4) /supplement — plain-текст Яндекса без подписи (fullLyrics).
+  // Каждый шаг — независимая лямбда с захватом по значению: самоссылающуюся
+  // локальную std::function с захватом по ссылке использовать нельзя — колбэк
+  // выполняется после выхода из функции, ссылка висит (крэш).
+  // [diag] временно qWarning: LogManager сбрасывает warning на диск сразу,
+  // а info буферизуется до закрытия приложения — диагностика не видна вживую.
+  const auto emitDone = [this, hash, source](const QVariantList& lines, const QString& step) {
+    const qlonglong t0 = lines.isEmpty() ? 0
+        : lines.first().toMap().value(QStringLiteral("time")).toLongLong();
+    const qlonglong t1 = lines.isEmpty() ? 0
+        : lines.last().toMap().value(QStringLiteral("time")).toLongLong();
+    qWarning() << "[yandex][diag] текст из" << step << ": строк =" << lines.size()
+               << "time[0] =" << t0 << "time[last] =" << t1;
     emit resultReady(
         QStringLiteral("getLyricInfo"),
         QVariantMap{{QStringLiteral("hash"), hash},
@@ -748,35 +791,96 @@ void YandexMusicPlugin::getLyricInfo(const QString& hash, int duration) {
                                  {QStringLiteral("error"), 1}},
                      source);
   };
-  const auto requestText = [this, hash, emitDone, lyricsFailed]() {
-    client_.GetTrackLyrics(
-        parseTrackId(hash), false,
+  // Шаг 4: supplement (plain-текст без подписи) — последний рубеж.
+  const auto trySupplement = [this, hash, emitDone, lyricsFailed]() {
+    client_.GetTrackSupplement(
+        parseTrackId(hash),
         [this, hash, emitDone, lyricsFailed](bool ok, const QJsonDocument& doc,
                                              const QString& err) {
-          if (!ok) {
-            qWarning() << "[yandex] текст (TEXT) не получен:" << err;
-            lyricsFailed();
-            return;
+          if (ok) {
+            const QString raw =
+                doc.object().value(QStringLiteral("text")).toString();
+            QVariantList lines;
+            parseLrc(raw, lines);
+            if (!lines.isEmpty()) {
+              emitDone(lines, QStringLiteral("supplement"));
+              return;
+            }
+          } else {
+            qWarning() << "[yandex] supplement не получен:" << err;
           }
-          const QString raw = doc.object().value(QStringLiteral("text")).toString();
-          QVariantList lines;
-          parseLrc(raw, lines);
-          emitDone(lines);
+          lyricsFailed();
         });
   };
+  // Шаг 3: LRCLIB (только синхронный); исполнителя/название/длительность
+  // берём из метаданных трека.
+  const auto tryLrclib = [this, hash, duration, emitDone, trySupplement]() {
+    fetchTrackInfo(
+        parseTrackId(hash),
+        [this, duration, emitDone, trySupplement](const QVariantMap& info) {
+          const QString title = info.value(QStringLiteral("songName")).toString();
+          const QString artist =
+              info.value(QStringLiteral("author_name")).toString();
+          if (title.isEmpty()) {
+            qWarning() << "[yandex][diag] LRCLIB пропущен: нет названия трека";
+            trySupplement();
+            return;
+          }
+          int seconds = info.value(QStringLiteral("timeLength")).toInt();
+          if (seconds <= 0)
+            seconds = duration / 1000;  // хост передаёт длительность в мс
+          qWarning() << "[yandex][diag] LRCLIB запрос:" << artist << "-" << title
+                     << "длительность, с =" << seconds;
+          LyricsFallback::fetch(m_nam, this, artist, title, seconds,
+                                [emitDone, trySupplement](const QVariantList& lyrics) {
+                                  qWarning() << "[yandex][diag] LRCLIB ответ: строк ="
+                                             << lyrics.size();
+                                  if (!lyrics.isEmpty())
+                                    emitDone(lyrics, QStringLiteral("LRCLIB"));
+                                  else
+                                    trySupplement();
+                                });
+        });
+  };
+  // Шаг 2: TEXT того же /lyrics.
+  const auto requestText = [this, hash, emitDone, tryLrclib]() {
+    client_.GetTrackLyrics(
+        parseTrackId(hash), false,
+        [this, hash, emitDone, tryLrclib](bool ok, const QJsonDocument& doc,
+                                          const QString& err) {
+          if (ok) {
+            const QString raw =
+                doc.object().value(QStringLiteral("text")).toString();
+            QVariantList lines;
+            parseLrc(raw, lines);
+            if (!lines.isEmpty()) {
+              emitDone(lines, QStringLiteral("TEXT"));
+              return;
+            }
+          } else {
+            qWarning() << "[yandex] текст (TEXT) не получен:" << err;
+          }
+          tryLrclib();
+        });
+  };
+  // Шаг 1: LRC (с таймингами).
   client_.GetTrackLyrics(
-      parseTrackId(hash), true,
+      trackId, true,
       [this, hash, emitDone, requestText](bool ok, const QJsonDocument& doc,
                                           const QString& err) {
-        if (!ok) {
+        if (ok) {
+          const QString raw =
+              doc.object().value(QStringLiteral("text")).toString();
+          QVariantList lines;
+          parseLrc(raw, lines);
+          if (!lines.isEmpty()) {
+            emitDone(lines, QStringLiteral("LRC"));
+            return;
+          }
+        } else {
           qWarning() << "[yandex] текст (LRC) не получен:" << err;
-          requestText();  // фолбэк на простой текст
-          return;
         }
-        const QString raw = doc.object().value(QStringLiteral("text")).toString();
-        QVariantList lines;
-        parseLrc(raw, lines);
-        emitDone(lines);
+        requestText();
       });
 }
 

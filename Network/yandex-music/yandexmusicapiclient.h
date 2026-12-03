@@ -56,6 +56,10 @@ class YandexMusicApiClient : public QObject {
 
    // Коллекция: все лайкнутые треки пользователя (только id/albumId).
    void GetLikedTracks(int limit, int offset, Callback cb);
+   // Добавить трек в «Мне нравится»: POST /users/{uid}/likes/tracks/add.
+   void AddLikedTrack(long trackId, Callback cb);
+   // Убрать трек из «Мне нравится»: POST /users/{uid}/likes/tracks/remove.
+   void RemoveLikedTrack(long trackId, Callback cb);
    // Полные данные треков по списку id (батчами, до ~100 за раз).
    void GetTracksByIds(const QList<long>& ids, Callback cb);
    // Категории жанров для меню «Обзор плейлистов»: GET /genres (без OAuth).
@@ -97,7 +101,8 @@ class YandexMusicApiClient : public QObject {
    // UserApi.getUserInfo: validate the current token, returns the user.
    void GetUserInfo(Callback cb);
 
-   // Лирика: GET /tracks/{id}/supplement (result содержит "lyrics": [...]).
+   // Лирика без подписи: GET /tracks/{id}/supplement → result.lyrics.fullLyrics
+   // (plain-текст). Возвращает {"text": "<raw>"}; текста нет → ok с пустым text.
    void GetTrackSupplement(long trackId, Callback cb);
 
    // Тексты: GET /tracks/{id}/lyrics (современный эндпоинт, требует авторизацию
@@ -119,6 +124,8 @@ class YandexMusicApiClient : public QObject {
 
   private:
    void Request(const QUrl& url, const QByteArray* postBody, Callback cb);
+   // Общий POST add/remove трека в «Мне нравится»; like=true → add.
+   void SetLikedTrack(long trackId, bool like, Callback cb);
 
    QNetworkAccessManager* network_ = nullptr;
    QString token_;
